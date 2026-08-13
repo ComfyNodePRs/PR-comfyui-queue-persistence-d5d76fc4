@@ -1,11 +1,12 @@
 # ComfyUI Queue Persistence
 
-Adds **Export Queue**, **Save & Stop Queue**, and **Import Queue** commands under the **Queue Persistence** menu. This is a frontend/backend extension and does not add executable nodes.
+Adds a **QM** toolbar button that opens a queue management popup. This is a frontend/backend extension and does not add executable nodes.
 
-- Export downloads all pending API prompts in their execution order.
-- Save & Stop downloads the same snapshot and atomically removes those pending prompts. The current prompt keeps running.
-- Import supports append and replace modes. Every item is submitted through ComfyUI's `/prompt` API and receives a new prompt ID; invalid items are reported individually.
+- **Save queue** stores pending jobs without changing the active queue.
+- **Stop now & save** stores the running and pending jobs, clears pending work, and interrupts the current job. The interrupted job restarts from the beginning when loaded.
+- Saved queues can be loaded in append or replace mode, or deleted from the popup.
+- Every restored item is submitted through ComfyUI's `/prompt` API and receives a new prompt ID; invalid items are reported individually.
 
-Snapshots preserve the validated execution targets and workflow metadata in `extra_data`, but omit transient client/timestamp data and the queue's sensitive tuple field.
+Snapshots are JSON files in the current ComfyUI user's `queues` folder (normally `user/default/queues`). They preserve validated execution targets and workflow metadata in `extra_data`, but omit transient client/timestamp data and the queue's sensitive tuple field. No browser downloads or uploads are used.
 
 This is queue persistence, not execution or sampler checkpointing. Restored jobs start from the beginning.

@@ -1,0 +1,333 @@
+.qm-open {
+	overflow: hidden;
+}
+
+.qm-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 10000;
+	display: grid;
+	place-items: center;
+	padding: 24px;
+	background: rgb(3 4 8 / 72%);
+	backdrop-filter: blur(8px);
+}
+
+.qm-overlay[hidden] {
+	display: none;
+}
+
+.qm-dialog {
+	width: min(840px, 100%);
+	max-height: min(780px, calc(100vh - 48px));
+	display: flex;
+	flex-direction: column;
+	color: var(--p-text-color, #f3f4f6);
+	background: var(--p-content-background, #18181b);
+	border: 1px solid var(--p-content-border-color, #41414a);
+	border-radius: 16px;
+	box-shadow: 0 30px 90px rgb(0 0 0 / 65%), 0 1px 0 rgb(255 255 255 / 5%) inset;
+	overflow: hidden;
+	font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.qm-header,
+.qm-list-header,
+.qm-card,
+.qm-save-actions,
+.qm-card-actions {
+	display: flex;
+	align-items: center;
+}
+
+.qm-header {
+	justify-content: space-between;
+	padding: 22px 24px 20px;
+	background: linear-gradient(135deg, rgb(255 255 255 / 4%), transparent 55%);
+	border-bottom: 1px solid var(--p-content-border-color, #34343a);
+}
+
+.qm-title,
+.qm-list-header h3,
+.qm-card-name {
+	margin: 0;
+}
+
+.qm-title {
+	font-size: 21px;
+	font-weight: 700;
+	letter-spacing: -.02em;
+}
+
+.qm-subtitle {
+	margin: 4px 0 0;
+	color: var(--p-text-muted-color, #a1a1aa);
+	font-size: 13px;
+}
+
+.qm-icon-button {
+	width: 34px;
+	height: 34px;
+	color: inherit;
+	background: transparent;
+	border: 0;
+	border-radius: 8px;
+	font-size: 25px;
+	line-height: 1;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.qm-icon-button:hover {
+	background: rgb(255 255 255 / 8%);
+}
+
+.qm-icon-button:focus-visible,
+.qm-button:focus-visible {
+	outline: 2px solid #93c5fd;
+	outline-offset: 2px;
+}
+
+.qm-save-panel {
+	display: grid;
+	grid-template-columns: minmax(220px, 1fr) auto;
+	align-items: end;
+	gap: 12px;
+	padding: 20px 24px;
+	background: rgb(255 255 255 / 2%);
+	border-bottom: 1px solid var(--p-content-border-color, #34343a);
+}
+
+.qm-save-label {
+	display: grid;
+	gap: 7px;
+	color: var(--p-text-muted-color, #b4b4bc);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.qm-name-input {
+	box-sizing: border-box;
+	width: 100%;
+	height: 42px;
+	padding: 0 13px;
+	color: var(--p-text-color, #fff);
+	background: var(--p-inputtext-background, #0f0f12);
+	border: 1px solid var(--p-inputtext-border-color, #46464f);
+	border-radius: 9px;
+	outline: none;
+}
+
+.qm-name-input:focus {
+	border-color: #60a5fa;
+	box-shadow: 0 0 0 3px rgb(96 165 250 / 18%);
+}
+
+.qm-save-actions,
+.qm-card-actions {
+	gap: 8px;
+}
+
+.qm-button {
+	height: 42px;
+	padding: 0 16px;
+	color: #f8fafc;
+	border: 1px solid transparent;
+	border-radius: 9px;
+	font-weight: 650;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+.qm-button:hover:not(:disabled) {
+	transform: translateY(-1px);
+}
+
+.qm-button:disabled,
+.qm-icon-button:disabled,
+.qm-name-input:disabled {
+	opacity: .55;
+	cursor: not-allowed;
+}
+
+.qm-dialog.qm-busy .qm-button:disabled,
+.qm-dialog.qm-busy .qm-icon-button:disabled,
+.qm-dialog.qm-busy .qm-name-input:disabled {
+	cursor: wait;
+}
+
+.qm-primary {
+	color: #fff;
+	background: #1d4ed8;
+	border-color: #2563eb;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
+}
+
+.qm-primary:hover:not(:disabled) {
+	background: #2563eb;
+	border-color: #3b82f6;
+}
+
+.qm-secondary {
+	color: var(--p-text-color, #f3f4f6);
+	background: rgb(255 255 255 / 7%);
+	border-color: var(--p-content-border-color, #494951);
+}
+
+.qm-secondary:hover:not(:disabled) {
+	background: rgb(255 255 255 / 12%);
+	border-color: #62626d;
+}
+
+.qm-danger {
+	background: #b4232d;
+}
+
+.qm-danger:hover:not(:disabled) {
+	background: #d02d39;
+}
+
+.qm-delete {
+	color: #fca5a5;
+	background: transparent;
+	border-color: transparent;
+}
+
+.qm-delete:hover:not(:disabled) {
+	background: rgb(239 68 68 / 12%);
+}
+
+.qm-delete-confirm,
+.qm-delete-confirm:hover:not(:disabled) {
+	color: #fff;
+	background: #b4232d;
+	border-color: #dc3545;
+}
+
+.qm-compact {
+	height: 32px;
+	padding: 0 11px;
+	font-size: 12px;
+}
+
+.qm-list-header {
+	justify-content: space-between;
+	padding: 20px 24px 8px;
+}
+
+.qm-list-header h3 {
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.qm-list {
+	min-height: 220px;
+	padding: 0 24px 24px;
+	overflow-y: auto;
+}
+
+.qm-card {
+	justify-content: space-between;
+	gap: 20px;
+	min-height: 78px;
+	margin-top: 8px;
+	padding: 15px 16px;
+	background: rgb(255 255 255 / 2.75%);
+	border: 1px solid var(--p-content-border-color, #37373e);
+	border-radius: 11px;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.qm-card:hover {
+	background: rgb(255 255 255 / 4.5%);
+	border-color: #565662;
+}
+
+.qm-card-info {
+	min-width: 0;
+}
+
+.qm-card-name {
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.qm-card-meta,
+.qm-card-note {
+	margin-top: 6px;
+	color: var(--p-text-muted-color, #a1a1aa);
+	font-size: 12px;
+}
+
+.qm-card-note {
+	color: #fbbf24;
+}
+
+.qm-status,
+.qm-empty {
+	display: flex;
+	min-height: 210px;
+	align-items: center;
+	justify-content: center;
+	color: var(--p-text-muted-color, #a1a1aa);
+	font-size: 13px;
+}
+
+.qm-empty {
+	flex-direction: column;
+	gap: 7px;
+}
+
+.qm-empty strong {
+	color: var(--p-text-color, #f3f4f6);
+	font-size: 14px;
+}
+
+.qm-empty-icon {
+	display: grid;
+	width: 46px;
+	height: 46px;
+	margin-bottom: 4px;
+	place-items: center;
+	color: #93c5fd;
+	background: rgb(59 130 246 / 14%);
+	border: 1px solid rgb(96 165 250 / 28%);
+	border-radius: 12px;
+	font-weight: 750;
+}
+
+.qm-error {
+	color: #fca5a5;
+}
+
+@media (max-width: 700px) {
+	.qm-overlay {
+		padding: 10px;
+	}
+
+	.qm-dialog {
+		max-height: calc(100vh - 20px);
+	}
+
+	.qm-save-panel {
+		grid-template-columns: 1fr;
+	}
+
+	.qm-save-actions .qm-button {
+		flex: 1;
+	}
+
+	.qm-card {
+		align-items: stretch;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.qm-card-actions .qm-button {
+		flex: 1;
+	}
+}

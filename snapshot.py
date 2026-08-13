@@ -1,11 +1,16 @@
 import copy
 import json
+import os
+import re
+import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 
 SNAPSHOT_FORMAT = "comfyui-queue-snapshot"
 SNAPSHOT_VERSION = 1
 TRANSIENT_EXTRA_DATA_KEYS = frozenset(("client_id", "create_time"))
+QUEUE_ID_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}\.json")
 
 
 class SnapshotError(ValueError):
@@ -49,6 +54,7 @@ def build_snapshot(pending, running=(), sensitive_keys=()):
         "format": SNAPSHOT_FORMAT,
         "version": SNAPSHOT_VERSION,
         "created_at": _created_at(),
+        "running_item_count": len(ordered_running),
         "items": [
             _snapshot_item(item, order, frozenset(sensitive_keys))
             for order, item in enumerate(queue_items)
@@ -67,6 +73,11 @@ def validate_snapshot(snapshot, sensitive_keys=()):
         raise SnapshotError(f"Unsupported queue snapshot version: {snapshot.get('version')!r}")
     if not isinstance(snapshot.get("created_at"), str):
         raise SnapshotError("Snapshot created_at must be a string")
+    if "name" in snapshot and (not isinstance(snapshot["name"], str) or not snapshot["name"].strip() or len(snapshot["name"]) > 100):
+        raise SnapshotError("Snapshot name must be between 1 and 100 characters")
+    running_item_count = snapshot.get("running_item_count", 0)
+    if isinstance(running_item_count, bool) or not isinstance(running_item_count, int) or running_item_count < 0:
+        raise SnapshotError("Snapshot running_item_count must be a non-negative integer")
 
     items = snapshot.get("items")
     if not isinstance(items, list):
@@ -98,6 +109,8 @@ def validate_snapshot(snapshot, sensitive_keys=()):
 
     if sorted(orders) != list(range(len(items))):
         raise SnapshotError("Snapshot item order values must be unique and contiguous from zero")
+    if running_item_count > len(items):
+        raise SnapshotError("Snapshot running_item_count cannot exceed its item count")
     return snapshot
 
 
@@ -121,20 +134,110 @@ def parse_snapshot(data, sensitive_keys=()):
     return validate_snapshot(snapshot, sensitive_keys=sensitive_keys)
 
 
-def export_queue(prompt_queue, sensitive_keys=()):
-    with prompt_queue.mutex:
-        pending = copy.deepcopy(prompt_queue.queue)
-    snapshot = build_snapshot(pending, sensitive_keys=sensitive_keys)
-    return snapshot, serialize_snapshot(snapshot, sensitive_keys=sensitive_keys)
+def _queue_id(name, created_at):
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", name.strip()).strip("-_")[:60]
+    if not slug:
+        slug = "queue"
+    timestamp = created_at.replace("-", "").replace(":", "").replace(".", "")
+    return f"{timestamp}-{slug}.json"
 
 
-def save_and_stop_queue(prompt_queue, sensitive_keys=(), serializer=serialize_snapshot):
+def _queue_path(queue_directory, queue_id):
+    if not isinstance(queue_id, str) or QUEUE_ID_PATTERN.fullmatch(queue_id) is None:
+        raise SnapshotError("Invalid saved queue id")
+    return Path(queue_directory) / queue_id
+
+
+def write_snapshot(queue_directory, snapshot, name, sensitive_keys=()):
+    if not isinstance(name, str) or not name.strip():
+        raise SnapshotError("Queue name is required")
+    if len(name.strip()) > 100:
+        raise SnapshotError("Queue name must be 100 characters or fewer")
+
+    snapshot = copy.deepcopy(snapshot)
+    snapshot["name"] = name.strip()
+    data = serialize_snapshot(snapshot, sensitive_keys=sensitive_keys)
+    temp_path = None
+    try:
+        queue_directory = Path(queue_directory)
+        queue_directory.mkdir(parents=True, exist_ok=True)
+        queue_id = _queue_id(snapshot["name"], snapshot["created_at"])
+        path = _queue_path(queue_directory, queue_id)
+        with tempfile.NamedTemporaryFile(dir=queue_directory, prefix=".queue-", suffix=".tmp", delete=False) as temp_file:
+            temp_path = Path(temp_file.name)
+            temp_file.write(data)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_path, path)
+    except OSError as error:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+        raise SnapshotError(f"Could not save queue: {error}") from error
+    return queue_id, snapshot
+
+
+def read_saved_queue(queue_directory, queue_id, sensitive_keys=()):
+    path = _queue_path(queue_directory, queue_id)
+    try:
+        return parse_snapshot(path.read_bytes(), sensitive_keys=sensitive_keys)
+    except FileNotFoundError as error:
+        raise SnapshotError("Saved queue not found") from error
+    except OSError as error:
+        raise SnapshotError(f"Could not read saved queue: {error}") from error
+
+
+def list_saved_queues(queue_directory, sensitive_keys=()):
+    queue_directory = Path(queue_directory)
+    if not queue_directory.exists():
+        return []
+
+    queues = []
+    for path in queue_directory.glob("*.json"):
+        if QUEUE_ID_PATTERN.fullmatch(path.name) is None:
+            continue
+        try:
+            snapshot = parse_snapshot(path.read_bytes(), sensitive_keys=sensitive_keys)
+            stat = path.stat()
+        except (OSError, SnapshotError):
+            continue
+        queues.append({
+            "id": path.name,
+            "name": snapshot.get("name") or path.stem,
+            "created_at": snapshot["created_at"],
+            "item_count": len(snapshot["items"]),
+            "running_item_count": snapshot.get("running_item_count", 0),
+            "size": stat.st_size,
+        })
+    queues.sort(key=lambda queue: queue["created_at"], reverse=True)
+    return queues
+
+
+def delete_saved_queue(queue_directory, queue_id):
+    path = _queue_path(queue_directory, queue_id)
+    try:
+        path.unlink()
+    except FileNotFoundError as error:
+        raise SnapshotError("Saved queue not found") from error
+    except OSError as error:
+        raise SnapshotError(f"Could not delete saved queue: {error}") from error
+
+
+def save_queue(prompt_queue, queue_directory, name, sensitive_keys=()):
     with prompt_queue.mutex:
         pending = copy.deepcopy(prompt_queue.queue)
         snapshot = build_snapshot(pending, sensitive_keys=sensitive_keys)
-        data = serializer(snapshot, sensitive_keys=sensitive_keys)
-        parse_snapshot(data, sensitive_keys=sensitive_keys)
+        return write_snapshot(queue_directory, snapshot, name, sensitive_keys=sensitive_keys)
+
+
+def save_and_stop_queue(prompt_queue, queue_directory, name, sensitive_keys=(), writer=write_snapshot, interrupt=None):
+    with prompt_queue.mutex:
+        pending = copy.deepcopy(prompt_queue.queue)
+        running = copy.deepcopy(list(prompt_queue.currently_running.values()))
+        snapshot = build_snapshot(pending, running=running, sensitive_keys=sensitive_keys)
+        result = writer(queue_directory, snapshot, name, sensitive_keys=sensitive_keys)
 
         prompt_queue.queue = []
         prompt_queue.server.queue_updated()
-        return snapshot, data
+        if running and interrupt is not None:
+            interrupt()
+        return result

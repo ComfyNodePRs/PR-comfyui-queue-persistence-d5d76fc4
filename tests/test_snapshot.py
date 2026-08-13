@@ -1,6 +1,7 @@
 import json
 import importlib.util
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -13,8 +14,12 @@ SPEC.loader.exec_module(SNAPSHOT_MODULE)
 
 SnapshotError = SNAPSHOT_MODULE.SnapshotError
 build_snapshot = SNAPSHOT_MODULE.build_snapshot
+delete_saved_queue = SNAPSHOT_MODULE.delete_saved_queue
+list_saved_queues = SNAPSHOT_MODULE.list_saved_queues
 parse_snapshot = SNAPSHOT_MODULE.parse_snapshot
+read_saved_queue = SNAPSHOT_MODULE.read_saved_queue
 save_and_stop_queue = SNAPSHOT_MODULE.save_and_stop_queue
+save_queue = SNAPSHOT_MODULE.save_queue
 serialize_snapshot = SNAPSHOT_MODULE.serialize_snapshot
 
 
@@ -61,15 +66,19 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual([item["original_prompt_id"] for item in restored["items"]], ["first", "second", "third"])
         self.assertEqual([item["prompt"]["1"]["class_type"] for item in restored["items"]], ["First", "Second", "Third"])
 
-    def test_normal_save_stop_does_not_touch_running_job(self):
+    def test_stop_save_captures_running_and_pending_then_interrupts(self):
         running = queue_item(1, "running", "Running")
         queue = FakeQueue([queue_item(2, "pending", "Pending")], [running])
+        interrupted = []
 
-        snapshot, _ = save_and_stop_queue(queue)
+        with tempfile.TemporaryDirectory() as directory:
+            _, snapshot = save_and_stop_queue(queue, directory, "Work", interrupt=lambda: interrupted.append(True))
 
-        self.assertEqual([item["original_prompt_id"] for item in snapshot["items"]], ["pending"])
+        self.assertEqual([item["original_prompt_id"] for item in snapshot["items"]], ["running", "pending"])
+        self.assertEqual(snapshot["running_item_count"], 1)
         self.assertEqual(queue.currently_running, {0: running})
         self.assertEqual(queue.queue, [])
+        self.assertEqual(interrupted, [True])
 
     def test_no_pending_job_can_be_popped_during_save_stop(self):
         queue = FakeQueue([queue_item(2, "pending", "Pending")])
@@ -78,14 +87,14 @@ class SnapshotTests(unittest.TestCase):
         worker_started = threading.Event()
         popped = []
 
-        def blocking_serializer(snapshot, sensitive_keys=()):
+        def blocking_writer(directory, snapshot, name, sensitive_keys=()):
             serializer_entered.set()
             if not allow_serializer_to_finish.wait(timeout=2):
                 raise AssertionError("serializer timed out")
-            return serialize_snapshot(snapshot, sensitive_keys=sensitive_keys)
+            return "saved.json", snapshot
 
         def save():
-            save_and_stop_queue(queue, serializer=blocking_serializer)
+            save_and_stop_queue(queue, "ignored", "Work", writer=blocking_writer)
 
         def worker():
             worker_started.set()
@@ -113,14 +122,38 @@ class SnapshotTests(unittest.TestCase):
         pending = [queue_item(2, "pending", "Pending")]
         queue = FakeQueue(pending)
 
-        def fail_write(snapshot, sensitive_keys=()):
+        def fail_write(directory, snapshot, name, sensitive_keys=()):
             raise SnapshotError("disk full")
 
         with self.assertRaisesRegex(SnapshotError, "disk full"):
-            save_and_stop_queue(queue, serializer=fail_write)
+            save_and_stop_queue(queue, "ignored", "Work", writer=fail_write)
 
         self.assertEqual(queue.queue, pending)
         self.assertEqual(queue.server.updates, 0)
+
+    def test_saved_queue_is_written_listed_read_and_deleted(self):
+        queue = FakeQueue([queue_item(2, "pending", "Pending")])
+
+        with tempfile.TemporaryDirectory() as directory:
+            queue_id, snapshot = save_queue(queue, directory, "Evening renders")
+            listed = list_saved_queues(directory)
+            restored = read_saved_queue(directory, queue_id)
+
+            self.assertEqual(snapshot["name"], "Evening renders")
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["id"], queue_id)
+            self.assertEqual(listed[0]["name"], "Evening renders")
+            self.assertEqual(listed[0]["item_count"], 1)
+            self.assertEqual(restored, snapshot)
+            self.assertEqual(len(queue.queue), 1)
+
+            delete_saved_queue(directory, queue_id)
+            self.assertEqual(list_saved_queues(directory), [])
+
+    def test_saved_queue_id_cannot_escape_queue_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(SnapshotError, "Invalid saved queue id"):
+                read_saved_queue(directory, "../outside.json")
 
     def test_transient_and_sensitive_tuple_data_are_not_serialized(self):
         item = queue_item(
