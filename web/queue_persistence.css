@@ -33,11 +33,74 @@
 
 .qm-header,
 .qm-list-header,
+.qm-list-actions,
 .qm-card,
 .qm-save-actions,
 .qm-card-actions {
 	display: flex;
 	align-items: center;
+}
+
+.qm-list-actions {
+	gap: 8px;
+}
+
+.qm-mode-toggle {
+	display: flex;
+	height: 32px;
+	align-items: center;
+	gap: 8px;
+	color: var(--p-text-muted-color, #a1a1aa);
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.qm-mode-toggle input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.qm-switch {
+	position: relative;
+	width: 34px;
+	height: 18px;
+	background: #52525b;
+	border-radius: 999px;
+	transition: background-color 120ms ease;
+}
+
+.qm-switch::after {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 12px;
+	height: 12px;
+	background: #fff;
+	border-radius: 50%;
+	content: "";
+	transition: transform 120ms ease;
+}
+
+.qm-mode-toggle input:checked + .qm-switch {
+	background: #2563eb;
+}
+
+.qm-mode-toggle input:checked + .qm-switch::after {
+	transform: translateX(16px);
+}
+
+.qm-mode-toggle input:focus-visible + .qm-switch {
+	outline: 2px solid #93c5fd;
+	outline-offset: 2px;
+}
+
+.qm-mode-toggle:has(input:disabled) {
+	opacity: .55;
+	cursor: wait;
 }
 
 .qm-header {
@@ -257,7 +320,8 @@
 }
 
 .qm-card-meta,
-.qm-card-note {
+.qm-card-note,
+.qm-card-workflow {
 	margin-top: 6px;
 	color: var(--p-text-muted-color, #a1a1aa);
 	font-size: 12px;
@@ -265,6 +329,13 @@
 
 .qm-card-note {
 	color: #fbbf24;
+}
+
+.qm-card-workflow {
+	overflow: hidden;
+	color: #93c5fd;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .qm-status,
@@ -325,6 +396,16 @@
 		align-items: stretch;
 		flex-direction: column;
 		gap: 12px;
+	}
+
+	.qm-list-header {
+		align-items: flex-start;
+		gap: 10px;
+	}
+
+	.qm-list-actions {
+		flex-wrap: wrap;
+		justify-content: flex-end;
 	}
 
 	.qm-card-actions .qm-button {

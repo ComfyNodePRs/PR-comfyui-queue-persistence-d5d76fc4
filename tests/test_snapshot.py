@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 MODULE_PATH = Path(__file__).parents[1] / "snapshot.py"
 SPEC = importlib.util.spec_from_file_location("queue_persistence_snapshot", MODULE_PATH)
@@ -16,6 +17,7 @@ SnapshotError = SNAPSHOT_MODULE.SnapshotError
 build_snapshot = SNAPSHOT_MODULE.build_snapshot
 delete_saved_queue = SNAPSHOT_MODULE.delete_saved_queue
 list_saved_queues = SNAPSHOT_MODULE.list_saved_queues
+open_queue_directory = SNAPSHOT_MODULE.open_queue_directory
 parse_snapshot = SNAPSHOT_MODULE.parse_snapshot
 read_saved_queue = SNAPSHOT_MODULE.read_saved_queue
 save_and_stop_queue = SNAPSHOT_MODULE.save_and_stop_queue
@@ -150,10 +152,39 @@ class SnapshotTests(unittest.TestCase):
             delete_saved_queue(directory, queue_id)
             self.assertEqual(list_saved_queues(directory), [])
 
+    def test_saved_queue_lists_matching_workflow_files(self):
+        workflow_id = "workflow-id"
+        queue = FakeQueue([queue_item(
+            2,
+            "pending",
+            "Pending",
+            extra_data={"extra_pnginfo": {"workflow": {"id": workflow_id}}},
+        )])
+
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as workflow_directory:
+            workflow_path = Path(workflow_directory) / "video" / "example.json"
+            workflow_path.parent.mkdir()
+            workflow_path.write_text(json.dumps({"id": workflow_id}), encoding="utf-8")
+            (Path(workflow_directory) / "other.json").write_text(json.dumps({"id": "other-id"}), encoding="utf-8")
+            save_queue(queue, directory, "Work")
+
+            listed = list_saved_queues(directory, workflow_directory=workflow_directory)
+
+        self.assertEqual(listed[0]["workflow_files"], ["video/example.json"])
+
     def test_saved_queue_id_cannot_escape_queue_folder(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(SnapshotError, "Invalid saved queue id"):
                 read_saved_queue(directory, "../outside.json")
+
+    def test_open_queue_directory_creates_and_opens_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queue_directory = Path(directory) / "queues"
+            with mock.patch.object(SNAPSHOT_MODULE.sys, "platform", "linux"), mock.patch.object(SNAPSHOT_MODULE.subprocess, "Popen") as popen:
+                open_queue_directory(queue_directory)
+
+            self.assertTrue(queue_directory.is_dir())
+            popen.assert_called_once_with(("xdg-open", str(queue_directory)))
 
     def test_transient_and_sensitive_tuple_data_are_not_serialized(self):
         item = queue_item(

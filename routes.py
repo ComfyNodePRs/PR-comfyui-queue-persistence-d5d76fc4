@@ -10,6 +10,7 @@ from .snapshot import (
     SnapshotError,
     delete_saved_queue,
     list_saved_queues,
+    open_queue_directory,
     read_saved_queue,
     save_and_stop_queue,
     save_queue,
@@ -31,6 +32,13 @@ def _queue_directory(request):
     if path is None:
         raise SnapshotError("Queue folder is unavailable")
     return path
+
+
+def _workflow_directory(request):
+    try:
+        return PromptServer.instance.user_manager.get_request_user_filepath(request, "workflows", create_dir=False)
+    except KeyError:
+        return None
 
 
 async def _request_name(request):
@@ -58,7 +66,11 @@ def _saved_response(queue_id, snapshot):
 @PromptServer.instance.routes.get(f"{ROUTE_PREFIX}/queues")
 async def get_saved_queues(request):
     try:
-        queues = list_saved_queues(_queue_directory(request), sensitive_keys=execution.SENSITIVE_EXTRA_DATA_KEYS)
+        queues = list_saved_queues(
+            _queue_directory(request),
+            sensitive_keys=execution.SENSITIVE_EXTRA_DATA_KEYS,
+            workflow_directory=_workflow_directory(request),
+        )
     except SnapshotError as error:
         return _error_response(error)
     return web.json_response({"queues": queues})
@@ -112,4 +124,13 @@ async def delete_queue(request):
         delete_saved_queue(_queue_directory(request), request.match_info["queue_id"])
     except SnapshotError as error:
         return _error_response(error, status=404 if str(error) == "Saved queue not found" else 400)
+    return web.Response(status=204)
+
+
+@PromptServer.instance.routes.post(f"{ROUTE_PREFIX}/open-folder")
+async def open_queue_folder(request):
+    try:
+        open_queue_directory(_queue_directory(request))
+    except SnapshotError as error:
+        return _error_response(error)
     return web.Response(status=204)

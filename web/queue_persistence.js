@@ -100,8 +100,19 @@ class QueueManagerDialog {
 
 		const listHeader = element("div", "qm-list-header");
 		listHeader.append(element("h3", "", "Saved queues"));
+		const listActions = element("div", "qm-list-actions");
+		const modeToggle = element("label", "qm-mode-toggle");
+		this.replaceToggle = element("input");
+		this.replaceToggle.type = "checkbox";
+		this.replaceToggle.checked = true;
+		this.modeLabel = element("span", "qm-mode-label");
+		this.replaceToggle.addEventListener("change", () => this.updateLoadMode());
+		modeToggle.append(this.replaceToggle, element("span", "qm-switch"), this.modeLabel);
+		this.updateLoadMode();
+		const folder = this.actionButton("Folder", "qm-button qm-secondary qm-compact", () => this.openFolder());
 		const refresh = this.actionButton("Refresh", "qm-button qm-secondary qm-compact", () => this.refreshAll());
-		listHeader.append(refresh);
+		listActions.append(folder, modeToggle, refresh);
+		listHeader.append(listActions);
 		this.list = element("div", "qm-list");
 
 		this.dialog.append(header, savePanel, listHeader, this.list);
@@ -126,6 +137,24 @@ class QueueManagerDialog {
 		button.type = "button";
 		button.addEventListener("click", action);
 		return button;
+	}
+
+	updateLoadMode() {
+		const replace = this.replaceToggle.checked;
+		this.modeLabel.textContent = replace ? "Replace queue" : "Append queue";
+		this.replaceToggle.setAttribute("aria-label", replace ? "Replace queue when loading" : "Append queue when loading");
+	}
+
+	async openFolder() {
+		this.setBusy(true);
+		try {
+			await fetchJson(`${ROUTE_PREFIX}/open-folder`, { method: "POST" });
+			notify("Queue folder opened");
+		} catch (error) {
+			notify("Could not open queue folder", error.message || String(error), "error");
+		} finally {
+			this.setBusy(false);
+		}
 	}
 
 	async open() {
@@ -206,12 +235,20 @@ class QueueManagerDialog {
 		try {
 			const snapshot = await fetchJson(`${ROUTE_PREFIX}/queues/${encodeURIComponent(queue.id)}`);
 			const result = await importSnapshot(snapshot, mode, api.fetchApi.bind(api));
+			let deleteError;
+			try {
+				await fetchJson(`${ROUTE_PREFIX}/queues/${encodeURIComponent(queue.id)}`, { method: "DELETE" });
+			} catch (error) {
+				deleteError = error;
+			}
 			const summary = `${plural(result.queued.length, "job")} loaded; ${plural(result.failures.length, "job")} failed`;
-			notify("Queue load finished", summary, result.failures.length ? "warn" : "info", 8000);
+			const detail = deleteError ? `${summary}. Saved queue could not be deleted: ${deleteError.message || String(deleteError)}` : summary;
+			notify("Queue load finished", detail, result.failures.length || deleteError ? "warn" : "info", 8000);
 			if (result.failures.length) {
 				const details = result.failures.map((failure) => `#${failure.order + 1}: ${failure.error}`).join("\n");
 				window.alert(`${summary}\n\n${details}`);
 			}
+			await this.refresh();
 		} catch (error) {
 			notify("Queue load failed", error.message || String(error), "error", 8000);
 		} finally {
@@ -274,11 +311,16 @@ class QueueManagerDialog {
 		if (queue.running_item_count) {
 			info.append(element("div", "qm-card-note", `${plural(queue.running_item_count, "interrupted job")} will restart from the beginning.`));
 		}
+		if (queue.workflow_files?.length) {
+			const label = queue.workflow_files.length === 1 ? "Workflow" : "Workflows";
+			const workflow = element("div", "qm-card-workflow", `${label}: ${queue.workflow_files.join(", ")}`);
+			workflow.title = queue.workflow_files.join("\n");
+			info.append(workflow);
+		}
 
 		const actions = element("div", "qm-card-actions");
 		actions.append(
-			this.actionButton("Replace", "qm-button qm-primary qm-compact", () => this.load(queue, "replace")),
-			this.actionButton("Append", "qm-button qm-secondary qm-compact", () => this.load(queue, "append")),
+			this.actionButton("Load", "qm-button qm-primary qm-compact", () => this.load(queue, this.replaceToggle.checked ? "replace" : "append")),
 			this.deleteButton(queue),
 		);
 		card.append(info, actions);

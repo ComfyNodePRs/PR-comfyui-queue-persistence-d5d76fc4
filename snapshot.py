@@ -2,6 +2,8 @@ import copy
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -186,11 +188,40 @@ def read_saved_queue(queue_directory, queue_id, sensitive_keys=()):
         raise SnapshotError(f"Could not read saved queue: {error}") from error
 
 
-def list_saved_queues(queue_directory, sensitive_keys=()):
+def _workflow_files_by_id(workflow_directory):
+    workflow_directory = Path(workflow_directory)
+    if not workflow_directory.exists():
+        return {}
+
+    workflows = {}
+    for path in workflow_directory.rglob("*.json"):
+        try:
+            workflow = json.loads(path.read_bytes())
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        workflow_id = workflow.get("id") if isinstance(workflow, dict) else None
+        if isinstance(workflow_id, str):
+            workflows.setdefault(workflow_id, []).append(path.relative_to(workflow_directory).as_posix())
+    return workflows
+
+
+def _snapshot_workflow_files(snapshot, workflows):
+    workflow_ids = []
+    for item in snapshot["items"]:
+        extra_pnginfo = item["extra_data"].get("extra_pnginfo", {})
+        workflow = extra_pnginfo.get("workflow", {}) if isinstance(extra_pnginfo, dict) else {}
+        workflow_id = workflow.get("id") if isinstance(workflow, dict) else None
+        if isinstance(workflow_id, str) and workflow_id not in workflow_ids:
+            workflow_ids.append(workflow_id)
+    return sorted({path for workflow_id in workflow_ids for path in workflows.get(workflow_id, ())})
+
+
+def list_saved_queues(queue_directory, sensitive_keys=(), workflow_directory=None):
     queue_directory = Path(queue_directory)
     if not queue_directory.exists():
         return []
 
+    workflows = _workflow_files_by_id(workflow_directory) if workflow_directory is not None else {}
     queues = []
     for path in queue_directory.glob("*.json"):
         if QUEUE_ID_PATTERN.fullmatch(path.name) is None:
@@ -207,6 +238,7 @@ def list_saved_queues(queue_directory, sensitive_keys=()):
             "item_count": len(snapshot["items"]),
             "running_item_count": snapshot.get("running_item_count", 0),
             "size": stat.st_size,
+            "workflow_files": _snapshot_workflow_files(snapshot, workflows),
         })
     queues.sort(key=lambda queue: queue["created_at"], reverse=True)
     return queues
@@ -220,6 +252,20 @@ def delete_saved_queue(queue_directory, queue_id):
         raise SnapshotError("Saved queue not found") from error
     except OSError as error:
         raise SnapshotError(f"Could not delete saved queue: {error}") from error
+
+
+def open_queue_directory(queue_directory):
+    path = Path(queue_directory)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(path)
+        elif sys.platform == "darwin":
+            subprocess.Popen(("open", str(path)))
+        else:
+            subprocess.Popen(("xdg-open", str(path)))
+    except OSError as error:
+        raise SnapshotError(f"Could not open queue folder: {error}") from error
 
 
 def save_queue(prompt_queue, queue_directory, name, sensitive_keys=()):
