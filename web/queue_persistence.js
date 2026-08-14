@@ -234,7 +234,7 @@ class QueueManagerDialog {
 		this.setBusy(true);
 		try {
 			const snapshot = await fetchJson(`${ROUTE_PREFIX}/queues/${encodeURIComponent(queue.id)}`);
-			const result = await importSnapshot(snapshot, mode, api.fetchApi.bind(api));
+			const result = await importSnapshot(snapshot, mode, api.fetchApi.bind(api), api.clientId ?? "");
 			let deleteError;
 			try {
 				await fetchJson(`${ROUTE_PREFIX}/queues/${encodeURIComponent(queue.id)}`, { method: "DELETE" });

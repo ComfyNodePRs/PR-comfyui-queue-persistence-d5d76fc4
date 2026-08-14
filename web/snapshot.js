@@ -41,8 +41,9 @@ export function validateSnapshot(snapshot) {
 	return snapshot;
 }
 
-export function createPromptBody(item) {
+export function createPromptBody(item, clientId) {
 	const body = {
+		client_id: clientId,
 		prompt: item.prompt,
 		extra_data: item.extra_data,
 	};
@@ -66,7 +67,7 @@ async function responseError(response) {
 	return parts.join(": ");
 }
 
-export async function importSnapshot(snapshot, mode, fetchApi) {
+export async function importSnapshot(snapshot, mode, fetchApi, clientId) {
 	validateSnapshot(snapshot);
 	if (mode !== "append" && mode !== "replace") throw new Error(`Unknown import mode: ${mode}`);
 
@@ -87,7 +88,7 @@ export async function importSnapshot(snapshot, mode, fetchApi) {
 			const response = await fetchApi("/prompt", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(createPromptBody(item)),
+				body: JSON.stringify(createPromptBody(item, clientId)),
 			});
 			if (!response.ok) {
 				failures.push({ order: item.order, original_prompt_id: item.original_prompt_id, error: await responseError(response) });

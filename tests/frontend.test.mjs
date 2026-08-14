@@ -44,10 +44,12 @@ test("append restores in order through /prompt and receives new IDs", async () =
 		snapshot([item(1, "old-second", "Second"), item(0, "old-first", "First")]),
 		"append",
 		fetchApi,
+		"current-client",
 	);
 
 	assert.deepEqual(calls.map((call) => call.path), ["/prompt", "/prompt"]);
 	assert.deepEqual(calls.map((call) => call.body.prompt["1"].class_type), ["First", "Second"]);
+	assert.ok(calls.every((call) => call.body.client_id === "current-client"));
 	assert.ok(calls.every((call) => !("prompt_id" in call.body) && !("number" in call.body)));
 	assert.deepEqual(result.queued.map((queued) => queued.prompt_id), ["new-1", "new-2"]);
 	assert.ok(result.queued.every((queued) => queued.prompt_id !== queued.original_prompt_id));
