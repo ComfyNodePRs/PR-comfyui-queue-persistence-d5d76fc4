@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-queue-persistence"
+description = "Save, restore, and switch between ComfyUI queues. Resume your work after switching workflows or restarting ComfyUI."
+version = "0.1.0"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/adrianschubek/comfyui-queue-persistence"
+
+[tool.comfy]
+PublisherId = "adrianschubek"
+DisplayName = "ComfyUI Queue Persistence"
+Icon = "https://avatars.githubusercontent.com/u/19362349"
